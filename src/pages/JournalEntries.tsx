@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import SearchableSelect from '../components/SearchableSelect';
+import { useState, useEffect, useMemo } from 'react';
 import { 
   Plus, Search, Edit2, Trash2, CheckCircle, XCircle, Eye, Send, Undo2, Upload, ListChecks,
   ChevronLeft, ChevronRight
@@ -9,6 +10,7 @@ import { useCompany } from '../contexts/CompanyContext';
 import { useAuth } from '../contexts/AuthContext';
 import { formatCurrency } from '../lib/accountingHelpers';
 import ImportJournalModal from '../components/ImportJournalModal';
+import SearchableSelect from '../components/SearchableSelect'; 
 
 type JournalLine = {
   id?: number;
@@ -69,6 +71,14 @@ export default function JournalEntries() {
     project_id: null as number | null,
     lines: [{ coa_id: 0, account_code: '', account_name: '', debit: 0, credit: 0 }] as JournalLine[],
   });
+
+  const coaOptions = useMemo(() =>
+  coaList.map(acc => ({
+    value: acc.id,
+    label: `${acc.code} - ${acc.name}`,
+  })),
+  [coaList]
+);
 
   useEffect(() => {
     if (currentCompany?.id) {
@@ -758,16 +768,14 @@ export default function JournalEntries() {
                       {newJournal.lines.map((line, idx) => (
                         <tr key={idx}>
                           <td className="px-4 py-2">
-                            <select
-                              value={line.coa_id || ''}
-                              onChange={(e) => updateLine(idx, 'coa_id', parseInt(e.target.value))}
-                              className="w-full px-3 py-1.5 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-accent"
-                            >
-                              <option value="">Pilih Akun</option>
-                              {coaList.map(acc => (
-                                <option key={acc.id} value={acc.id}>{acc.code} - {acc.name}</option>
-                              ))}
-                            </select>
+                            <SearchableSelect
+                              options={coaOptions}
+                              value={line.coa_id || null}
+                              onChange={(v) => updateLine(idx, 'coa_id', Number(v))}
+                              placeholder="Pilih Akun"
+                              searchPlaceholder="Cari kode atau nama akun..."
+                              emptyText="Akun tidak ditemukan"
+                            />
                           </td>
                           <td className="px-4 py-2">
                             <input

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   Plus, Search, Eye, Edit2, Trash2, Send, Loader2,
   Clock, Copy, Save, CheckSquare, X
@@ -13,6 +13,7 @@ import {
   createGeneralJournal,
   getDefaultAccount,
 } from '../lib/accountingHelpers';
+import SearchableSelect from '../components/SearchableSelect';
 
 type PayrollRow = {
   id?: number;
@@ -71,6 +72,14 @@ export default function Payroll() {
   const [editingOvertimeId, setEditingOvertimeId] = useState<number | null>(null);
   const [isLoadingPrevious, setIsLoadingPrevious] = useState(false);
   const [postingOvertimeId, setPostingOvertimeId] = useState<number | null>(null);
+  // 🆕 Options
+const bankOptions = useMemo(() =>
+  bankAccounts.map(b => ({
+    value: b.id,
+    label: `${b.code} - ${b.name}`,
+  })),
+  [bankAccounts]
+);
 
   const autoSaveTimer = useRef<NodeJS.Timeout | null>(null);
 
@@ -848,17 +857,14 @@ export default function Payroll() {
                       {formatCurrency(row.gaji_bersih)}
                     </td>
                     <td className="px-3 py-2">
-                      <select
-                        value={row.bank_account_id}
-                        onChange={(e) => updateRow(idx, 'bank_account_id', Number(e.target.value))}
-                        className="w-full px-2 py-1 border border-transparent hover:border-border rounded focus:border-accent focus:outline-none bg-transparent text-sm"
-                      >
-                        <option value={0}>-- Pilih --</option>
-                        {bankAccounts.map(b => (
-                          <option key={b.id} value={b.id}>{b.code} - {b.name}</option>
-                        ))}
-                      </select>
-                    </td>
+  <SearchableSelect
+    options={bankOptions}
+    value={row.bank_account_id || null}
+    onChange={(v) => updateRow(idx, 'bank_account_id', Number(v))}
+    placeholder="-- Pilih --"
+    searchPlaceholder="Cari bank..."
+  />
+</td>
                     <td className="px-3 py-2 text-center">
                       <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${
                         row.status === 'posted' ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning'
@@ -1046,19 +1052,16 @@ export default function Payroll() {
                   className="w-full px-4 py-2 border rounded-lg"
                 />
               </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">Akun Bank / Kas *</label>
-                <select
-                  value={overtimeForm.bank_account_id}
-                  onChange={(e) => setOvertimeForm({ ...overtimeForm, bank_account_id: Number(e.target.value) })}
-                  className="w-full px-4 py-2 border rounded-lg"
-                >
-                  <option value={0}>-- Pilih --</option>
-                  {bankAccounts.map(b => (
-                    <option key={b.id} value={b.id}>{b.code} - {b.name}</option>
-                  ))}
-                </select>
-              </div>
+             <div>
+  <label className="block text-sm font-medium mb-1">Akun Bank / Kas *</label>
+  <SearchableSelect
+    options={bankOptions}
+    value={overtimeForm.bank_account_id || null}
+    onChange={(v) => setOvertimeForm({ ...overtimeForm, bank_account_id: Number(v) })}
+    placeholder="-- Pilih Bank/Kas --"
+    searchPlaceholder="Cari bank/kas..."
+  />
+</div>
               <p className="text-xs text-text-muted">Jurnal: Debit Beban, Kredit Bank/Kas</p>
             </div>
             <div className="flex justify-end gap-3 mt-6">

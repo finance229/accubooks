@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Plus, Search, Eye, Send, DollarSign, Clock, CheckCircle, Download, X, Trash2, User, FolderOpen, Edit, FileText, Undo2 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
@@ -19,6 +19,7 @@ import { generateInvoiceHTML } from '../lib/invoiceTemplate';
 import { generateKwitansiHTML } from '../lib/kwitansiTemplate';
 import AgingModal from '../components/AgingModal';
 import { getTemplateFields, getTemplateOptions, getTemplateLabel } from '../components/InvoiceFormFields';
+import SearchableSelect from '../components/SearchableSelect';
 
 type Invoice = {
   id: number;
@@ -138,6 +139,23 @@ export default function Invoices() {
 
   const suffix = currentCompany ? getCompanySuffix(currentCompany.id) : 'A';
   const isMMC = suffix === 'B';
+
+  // 🆕 Options untuk SearchableSelect
+  const projectOptions = useMemo(() =>
+    projects.map(p => ({
+      value: p.id,
+      label: `${p.code} - ${p.name}`,
+    })),
+    [projects]
+  );
+
+  const bankOptions = useMemo(() =>
+    bankAccounts.map(bank => ({
+      value: bank.id,
+      label: `${bank.code} - ${bank.name}${bank.account_number ? ` (${bank.account_number})` : ''}`,
+    })),
+    [bankAccounts]
+  );
 
   useEffect(() => {
     if (!isMMC && selectedTemplate !== 'general') {
@@ -287,7 +305,6 @@ export default function Invoices() {
       item.quantity = 1;
       item.unit_price = item.amount;
     } else if (selectedTemplate === 'd') {
-      // 🔥 TEMPLATE D (Mayora)
       const hargaRitase = parseFloat(item.meta.harga_ritase) || 0;
       const hargaMultiDrop = parseFloat(item.meta.harga_multi_drop) || 0;
       const reimburse = parseFloat(item.meta.reimburse_unloading) || 0;
@@ -394,7 +411,6 @@ export default function Invoices() {
       return;
     }
 
-    // 🔥 Validasi deskripsi HANYA untuk template General
     const templateHasDescription = selectedTemplate === 'general';
 
     if (templateHasDescription) {
@@ -1317,28 +1333,28 @@ export default function Invoices() {
               <div>
                 <label>Proyek (Opsional)</label>
                 <div className="flex gap-2">
-                  <select value={formData.project_id || ''} onChange={e => setFormData({...formData, project_id: e.target.value ? parseInt(e.target.value) : null})} className="flex-1 px-4 py-2 border rounded-lg">
-                    <option value="">-- Tidak Ada Proyek --</option>
-                    {projects.map(p => (<option key={p.id} value={p.id}>{p.code} - {p.name}</option>))}
-                  </select>
+                  <SearchableSelect
+                    options={projectOptions}
+                    value={formData.project_id}
+                    onChange={(v) => setFormData({...formData, project_id: v ? Number(v) : null})}
+                    placeholder="-- Tidak Ada Proyek --"
+                    searchPlaceholder="Cari proyek..."
+                    clearable
+                    className="flex-1"
+                  />
                   <button onClick={() => setShowNewProjectModal(true)} className="px-4 py-2 text-accent border border-accent rounded-lg">+ Baru</button>
                 </div>
               </div>
 
               <div>
                 <label className="block text-sm font-medium mb-1">Rekening Bank / Kas *</label>
-                <select
-                  value={formData.bank_account_id || ''}
-                  onChange={(e) => setFormData({ ...formData, bank_account_id: parseInt(e.target.value) || null })}
-                  className="w-full px-4 py-2 border rounded-lg"
-                >
-                  <option value="">-- Pilih Rekening --</option>
-                  {bankAccounts.map(bank => (
-                    <option key={bank.id} value={bank.id}>
-                      {bank.code} - {bank.name} {bank.account_number ? `(${bank.account_number})` : ''}
-                    </option>
-                  ))}
-                </select>
+                <SearchableSelect
+                  options={bankOptions}
+                  value={formData.bank_account_id}
+                  onChange={(v) => setFormData({ ...formData, bank_account_id: Number(v) })}
+                  placeholder="-- Pilih Rekening --"
+                  searchPlaceholder="Cari rekening..."
+                />
                 <p className="text-xs text-text-muted mt-1">
                   Rekening ini akan digunakan untuk pembayaran dan muncul di invoice
                 </p>

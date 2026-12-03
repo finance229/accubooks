@@ -45,7 +45,6 @@ export default function SearchableSelect({
   const listRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
-  // Filter opsi
   const filtered = useMemo(() => {
     if (!search.trim()) return options;
     const q = search.toLowerCase();
@@ -62,7 +61,6 @@ export default function SearchableSelect({
     [options, value]
   );
 
-  // Group
   const grouped = useMemo(() => {
     const groups: Record<string, SearchableOption[]> = {};
     filtered.forEach((o) => {
@@ -73,7 +71,6 @@ export default function SearchableSelect({
     return groups;
   }, [filtered]);
 
-  // Reset saat tutup
   useEffect(() => {
     if (!isOpen) {
       setSearch('');
@@ -84,7 +81,6 @@ export default function SearchableSelect({
     }
   }, [isOpen]);
 
-  // Klik luar
   useEffect(() => {
     if (!isOpen) return;
     const handleClickOutside = (e: MouseEvent) => {
@@ -97,7 +93,6 @@ export default function SearchableSelect({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [isOpen]);
 
-  // Auto-scroll ke item highlighted
   useEffect(() => {
     if (!isOpen || !listRef.current) return;
     const el = listRef.current.querySelector<HTMLElement>(`[data-idx="${highlightIdx}"]`);
@@ -144,7 +139,6 @@ export default function SearchableSelect({
 
   return (
     <div ref={containerRef} className={`relative ${className}`}>
-      {/* Trigger */}
       <button
         ref={triggerRef}
         id={id}
@@ -183,13 +177,11 @@ export default function SearchableSelect({
         </div>
       </button>
 
-      {/* Dropdown */}
       {isOpen && (
         <div
           className="absolute z-[60] w-full mt-1 bg-surface border border-border rounded-lg shadow-xl overflow-hidden"
           role="listbox"
         >
-          {/* Search */}
           <div className="p-2 border-b border-border relative">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted" />
             <input
@@ -208,7 +200,6 @@ export default function SearchableSelect({
             />
           </div>
 
-          {/* Options */}
           <div ref={listRef} className="max-h-60 overflow-y-auto">
             {filtered.length === 0 ? (
               <div className="px-4 py-3 text-sm text-text-muted text-center">{emptyText}</div>

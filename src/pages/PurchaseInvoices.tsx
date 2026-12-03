@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Plus, Search, Eye, Send, DollarSign, Clock, CheckCircle, Download, X, Trash2, User, FolderOpen, Edit, FileText, Undo2 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
@@ -18,6 +18,7 @@ import {
 } from '../lib/accountingHelpers';
 import AgingModal from '../components/AgingModal';
 import { uploadToGoogleDrive } from '../lib/googleDrive';
+import SearchableSelect from '../components/SearchableSelect';
 
 type Vendor = {
   id: number;
@@ -137,15 +138,49 @@ export default function PurchaseInvoices() {
   });
   const [budgetInfo, setBudgetInfo] = useState<{ sufficient: boolean; message: string } | null>(null);
   
-  // ============ STATE PEMBAYARAN ============
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentDate, setPaymentDate] = useState(new Date().toISOString().split('T')[0]);
   const [creditAccountId, setCreditAccountId] = useState(0);
   
-  // 🔥 STATE UNTUK BIAYA ADMIN
   const [biayaAdmin, setBiayaAdmin] = useState(0);
   const [adminAccountId, setAdminAccountId] = useState(0);
   const [showAdminFee, setShowAdminFee] = useState(false);
+
+  // 🆕 Options untuk SearchableSelect
+  const projectOptions = useMemo(() =>
+    projects.map(p => ({
+      value: p.id,
+      label: `${p.code} - ${p.name}`,
+      description: `Budget: ${formatCurrency(p.budget)} | Sisa: ${formatCurrency(p.budget - p.spent)}`,
+    })),
+    [projects]
+  );
+
+  const debitOptions = useMemo(() =>
+    coaList.map(acc => ({
+      value: acc.id,
+      label: `${acc.code} - ${acc.name}`,
+      description: acc.type === 'expense' ? 'Beban' : 'Aset',
+      group: acc.type === 'expense' ? 'Beban' : 'Aset',
+    })),
+    [coaList]
+  );
+
+  const bankOptions = useMemo(() =>
+    bankAccounts.map(acc => ({
+      value: acc.id,
+      label: `${acc.code} - ${acc.name}`,
+    })),
+    [bankAccounts]
+  );
+
+  const adminFeeOptions = useMemo(() =>
+    expenseAccounts.map(acc => ({
+      value: acc.id,
+      label: `${acc.code} - ${acc.name}`,
+    })),
+    [expenseAccounts]
+  );
 
   useEffect(() => {
     if (currentCompany?.id) {
@@ -154,9 +189,7 @@ export default function PurchaseInvoices() {
   }, [currentCompany]);
 
   const fetchCompanyCode = async () => {
-    if (!currentCompany?.id) {
-      return;
-    }
+    if (!currentCompany?.id) return;
     
     try {
       const { data, error } = await supabase
@@ -308,7 +341,6 @@ export default function PurchaseInvoices() {
     setBankAccounts(data || []);
   };
 
-  // 🔥 FETCH AKUN BIAYA ADMIN (EXPENSE)
   const fetchExpenseAccounts = async () => {
     if (!currentCompany?.id) return;
     
@@ -781,12 +813,10 @@ export default function PurchaseInvoices() {
     setPaymentDate(new Date().toISOString().split('T')[0]);
     setCreditAccountId(0);
     
-    // 🔥 RESET BIAYA ADMIN
     setBiayaAdmin(0);
     setAdminAccountId(0);
     setShowAdminFee(false);
     
-    // 🔥 SET DEFAULT AKUN BIAYA ADMIN (cari akun "Beban Administrasi Bank" atau sejenisnya)
     const defaultAdminAcc = expenseAccounts.find(acc => 
       acc.name.toLowerCase().includes('administrasi') || 
       acc.name.toLowerCase().includes('admin') ||
@@ -799,7 +829,6 @@ export default function PurchaseInvoices() {
     setShowPaymentModal(true);
   };
 
-  // ============ HANDLE PAYMENT DENGAN BIAYA ADMIN ============
   const handlePayment = async () => {
     if (!selectedInvoice) return;
     const amount = parseInt(paymentAmount);
@@ -812,7 +841,6 @@ export default function PurchaseInvoices() {
       return;
     }
 
-    // 🔥 CEK BIAYA ADMIN
     let adminFee = 0;
     let adminAccId = 0;
     if (showAdminFee) {
@@ -846,7 +874,6 @@ export default function PurchaseInvoices() {
       },
     ];
 
-    // 🔥 TAMBAHKAN BIAYA ADMIN JIKA ADA
     if (adminFee > 0 && adminAccId) {
       const adminAcc = coaList.find(c => c.id === adminAccId);
       if (!adminAcc) {
@@ -862,7 +889,6 @@ export default function PurchaseInvoices() {
       });
     }
 
-    // 🔥 TOTAL YANG DIKREDIT DARI BANK = amount + adminFee
     const totalBank = amount + adminFee;
     entries.push({
       account_id: bankAccount.id,
@@ -1209,18 +1235,14 @@ export default function PurchaseInvoices() {
               <div>
                 <label className="block font-medium">Pilih Proyek</label>
                 <div className="flex gap-2">
-                  <select 
-                    value={verifyData.projectId} 
-                    onChange={e => handleProjectChange(parseInt(e.target.value))} 
-                    className="flex-1 px-4 py-2 border rounded-lg"
-                  >
-                    <option value={0}>-- Tidak Ada Proyek --</option>
-                    {projects.map(p => (
-                      <option key={p.id} value={p.id}>
-                        {p.code} - {p.name} (Budget: {formatCurrency(p.budget)}, Sisa: {formatCurrency(p.budget - p.spent)})
-                      </option>
-                    ))}
-                  </select>
+                  <SearchableSelect
+                    options={projectOptions}
+                    value={verifyData.projectId || null}
+                    onChange={(v) => handleProjectChange(Number(v))}
+                    placeholder="-- Tidak Ada Proyek --"
+                    searchPlaceholder="Cari proyek..."
+                    className="flex-1"
+                  />
                   <button type="button" onClick={() => setShowNewProjectModal(true)} className="px-4 py-2 text-accent border border-accent rounded-lg hover:bg-accent/5">+ Baru</button>
                 </div>
               </div>
@@ -1242,14 +1264,13 @@ export default function PurchaseInvoices() {
 
               <div>
                 <label className="block font-medium">Akun Debit (Beban/Persediaan/Aset)</label>
-                <select value={verifyData.debitAccountId} onChange={e => setVerifyData({...verifyData, debitAccountId: parseInt(e.target.value)})} className="w-full px-4 py-2 border rounded-lg">
-                  <option value={0}>-- Pilih Akun --</option>
-                  {coaList.map(acc => (
-                    <option key={acc.id} value={acc.id}>
-                      {acc.code} - {acc.name} ({acc.type === 'expense' ? 'Beban' : 'Aset'})
-                    </option>
-                  ))}
-                </select>
+                <SearchableSelect
+                  options={debitOptions}
+                  value={verifyData.debitAccountId || null}
+                  onChange={(v) => setVerifyData({...verifyData, debitAccountId: Number(v)})}
+                  placeholder="-- Pilih Akun --"
+                  searchPlaceholder="Cari kode atau nama akun..."
+                />
               </div>
 
               {budgetInfo && (
@@ -1278,13 +1299,15 @@ export default function PurchaseInvoices() {
               <div><label className="block text-sm font-medium mb-1">Jumlah Bayar</label><input type="number" value={paymentAmount} onChange={e => setPaymentAmount(e.target.value)} className="w-full px-4 py-2 border rounded-lg" /></div>
               <div><label className="block text-sm font-medium mb-1">Tanggal Bayar</label><input type="date" value={paymentDate} onChange={e => setPaymentDate(e.target.value)} className="w-full px-4 py-2 border rounded-lg" /></div>
               <div><label className="block text-sm font-medium mb-1">Akun Bank / Kas</label>
-                <select value={creditAccountId} onChange={e => setCreditAccountId(parseInt(e.target.value))} className="w-full px-4 py-2 border rounded-lg">
-                  <option value={0}>-- Pilih Akun --</option>
-                  {bankAccounts.map(acc => (<option key={acc.id} value={acc.id}>{acc.code} - {acc.name}</option>))}
-                </select>
+                <SearchableSelect
+                  options={bankOptions}
+                  value={creditAccountId || null}
+                  onChange={(v) => setCreditAccountId(Number(v))}
+                  placeholder="-- Pilih Bank/Kas --"
+                  searchPlaceholder="Cari bank/kas..."
+                />
               </div>
 
-              {/* 🔥 BIAYA ADMIN */}
               <div className="border-t border-border pt-4 mt-2">
                 <div className="flex items-center gap-2 mb-3">
                   <input
@@ -1318,18 +1341,13 @@ export default function PurchaseInvoices() {
                     </div>
                     <div>
                       <label className="block text-sm font-medium mb-1">Akun Biaya Admin</label>
-                      <select
-                        value={adminAccountId}
-                        onChange={(e) => setAdminAccountId(parseInt(e.target.value))}
-                        className="w-full px-4 py-2 border rounded-lg"
-                      >
-                        <option value={0}>-- Pilih Akun --</option>
-                        {expenseAccounts.map(acc => (
-                          <option key={acc.id} value={acc.id}>
-                            {acc.code} - {acc.name}
-                          </option>
-                        ))}
-                      </select>
+                      <SearchableSelect
+                        options={adminFeeOptions}
+                        value={adminAccountId || null}
+                        onChange={(v) => setAdminAccountId(Number(v))}
+                        placeholder="-- Pilih Akun Biaya Admin --"
+                        searchPlaceholder="Cari akun biaya admin..."
+                      />
                       {biayaAdmin > 0 && adminAccountId > 0 && (
                         <p className="text-xs text-text-muted mt-1">
                           Total ditarik dari bank: {formatCurrency(parseInt(paymentAmount) + biayaAdmin)}

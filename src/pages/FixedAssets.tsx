@@ -1,10 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Plus, Search, Edit2, Trash2, Calculator, TrendingUp, RefreshCw, Eye } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { supabase } from '../lib/supabase';
 import { useCompany } from '../contexts/CompanyContext';
 import { useAuth } from '../contexts/AuthContext';
 import { formatCurrency, createGeneralJournal } from '../lib/accountingHelpers';
+import SearchableSelect from '../components/SearchableSelect';
 
 type Coa = { id: number; code: string; name: string; type: string };
 
@@ -64,6 +65,25 @@ export default function FixedAssets() {
     accumulated_account_id: null as number | null,
   });
 
+  // 🆕 Options
+  const expenseAccOptions = useMemo(() =>
+    coaList.filter(c => c.type === 'expense')
+      .map(acc => ({
+        value: acc.id,
+        label: `${acc.code} - ${acc.name}`,
+      })),
+    [coaList]
+  );
+
+  const assetAccOptions = useMemo(() =>
+    coaList.filter(c => c.type === 'asset')
+      .map(acc => ({
+        value: acc.id,
+        label: `${acc.code} - ${acc.name}`,
+      })),
+    [coaList]
+  );
+
   useEffect(() => {
     if (currentCompany?.id) {
       fetchAssets();
@@ -108,16 +128,12 @@ export default function FixedAssets() {
     return { yearlyDepreciation, monthlyDepreciation };
   };
 
-  // ============================================
-  // GENERATE PENYUSUTAN AKHIR BULAN (SEMUA ASET)
-  // ============================================
   const generateMonthlyDepreciation = async () => {
     if (!currentCompany?.id) return;
     
     setGenerating(true);
     
     try {
-      // Ambil semua aset aktif
       const activeAssets = assets.filter(a => a.status === 'active');
       
       if (activeAssets.length === 0) {
@@ -126,19 +142,15 @@ export default function FixedAssets() {
         return;
       }
 
-      // Cek periode berjalan (YYYY-MM)
       const now = new Date();
       const currentPeriod = now.toISOString().slice(0, 7);
       
-      // Cek apakah sudah pernah generate untuk bulan ini
       const { data: existingHistory } = await supabase
         .from('depreciation_history')
         .select('asset_id')
         .eq('period', currentPeriod);
       
       const existingAssetIds = new Set(existingHistory?.map(h => h.asset_id) || []);
-      
-      // Filter aset yang belum digenerate bulan ini
       const dueAssets = activeAssets.filter(a => !existingAssetIds.has(a.id));
       
       if (dueAssets.length === 0) {
@@ -147,7 +159,6 @@ export default function FixedAssets() {
         return;
       }
 
-      // Hitung total aset yang akan digenerate
       const totalAssets = dueAssets.length;
       const confirmMsg = `Generate penyusutan untuk ${totalAssets} aset periode ${currentPeriod}?`;
       
@@ -160,10 +171,8 @@ export default function FixedAssets() {
       let failCount = 0;
       const errors: string[] = [];
 
-      // Loop setiap aset
       for (const asset of dueAssets) {
         try {
-          // Hitung penyusutan
           const depreciableAmount = asset.acquisition_cost - (asset.salvage_value || 0);
           const yearlyDepreciation = depreciableAmount / asset.useful_life;
           const monthlyDepreciation = yearlyDepreciation / 12;
@@ -172,7 +181,6 @@ export default function FixedAssets() {
             continue;
           }
 
-          // Cek akun
           const expenseAccount = coaList.find(c => c.id === asset.expense_account_id);
           let accumulatedAccountId = asset.accumulated_account_id;
           
@@ -191,7 +199,6 @@ export default function FixedAssets() {
             continue;
           }
 
-          // Buat jurnal
           const entries = [
             {
               account_id: expenseAccount.id,
@@ -229,7 +236,6 @@ export default function FixedAssets() {
             continue;
           }
 
-          // Update aset
           const newAccumulated = (asset.accumulated_depreciation || 0) + Math.round(monthlyDepreciation);
           const newBookValue = asset.acquisition_cost - newAccumulated;
 
@@ -243,7 +249,6 @@ export default function FixedAssets() {
             })
             .eq('id', asset.id);
 
-          // Catat history
           await supabase
             .from('depreciation_history')
             .insert({
@@ -263,7 +268,6 @@ export default function FixedAssets() {
         }
       }
 
-      // Tampilkan hasil
       let resultMsg = `✅ Generate penyusutan selesai!\n`;
       resultMsg += `Berhasil: ${successCount}\n`;
       resultMsg += `Gagal: ${failCount}`;
@@ -274,7 +278,6 @@ export default function FixedAssets() {
       
       alert(resultMsg);
       
-      // Refresh data
       fetchAssets();
       
     } catch (error) {
@@ -285,9 +288,6 @@ export default function FixedAssets() {
     }
   };
 
-  // ============================================
-  // GENERATE PENYUSUTAN PER ASET (MANUAL)
-  // ============================================
   const handleGenerateDepreciation = async (asset: FixedAsset) => {
     setGenerating(true);
     
@@ -298,7 +298,6 @@ export default function FixedAssets() {
         return;
       }
 
-      // Cek apakah sudah pernah generate untuk bulan ini
       const currentPeriod = new Date().toISOString().slice(0, 7);
       const { data: existing } = await supabase
         .from('depreciation_history')
@@ -321,7 +320,6 @@ export default function FixedAssets() {
         return;
       }
 
-      // Dapatkan akun beban dan akumulasi
       const expenseAccount = coaList.find(c => c.id === asset.expense_account_id);
       let accumulatedAccountId = asset.accumulated_account_id;
       
@@ -344,7 +342,6 @@ export default function FixedAssets() {
         ? `Penyusutan ${asset.name} (${asset.code})` 
         : `Amortisasi ${asset.name} (${asset.code})`;
 
-      // Buat jurnal
       const entries = [
         {
           account_id: expenseAccount.id,
@@ -378,7 +375,6 @@ export default function FixedAssets() {
         return;
       }
 
-      // Update aset
       const newAccumulated = (asset.accumulated_depreciation || 0) + Math.round(monthlyDepreciation);
       const newBookValue = asset.acquisition_cost - newAccumulated;
       const newTotalGenerated = (asset.total_depreciation_generated || 0) + 1;
@@ -393,7 +389,6 @@ export default function FixedAssets() {
         })
         .eq('id', asset.id);
 
-      // Catat history
       await supabase
         .from('depreciation_history')
         .insert({
@@ -418,9 +413,6 @@ export default function FixedAssets() {
     }
   };
 
-  // ============================================
-  // HANDLER TAMBAH ASET
-  // ============================================
   const handleAddAsset = async () => {
     if (!newAsset.code || !newAsset.name) {
       alert('Kode dan nama aset wajib diisi');
@@ -474,9 +466,6 @@ export default function FixedAssets() {
     }
   };
 
-  // ============================================
-  // HANDLER DELETE ASET
-  // ============================================
   const handleDeleteAsset = async (id: number) => {
     if (confirm('Yakin ingin menghapus aset ini?')) {
       const { error } = await supabase
@@ -536,7 +525,6 @@ export default function FixedAssets() {
         </div>
       </div>
 
-      {/* Stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="bg-surface rounded-xl border border-border p-4">
           <p className="text-text-muted text-xs">Total Aset</p>
@@ -556,7 +544,6 @@ export default function FixedAssets() {
         </div>
       </div>
 
-      {/* Search */}
       <div className="bg-surface rounded-xl border border-border p-6">
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-text-muted" />
@@ -570,7 +557,6 @@ export default function FixedAssets() {
         </div>
       </div>
 
-      {/* Assets Table */}
       <div className="bg-surface rounded-xl border border-border overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full">
@@ -644,7 +630,6 @@ export default function FixedAssets() {
         </div>
       </div>
 
-      {/* Modal Tambah Aset */}
       {showAddModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 overflow-auto">
           <div className="bg-surface rounded-xl p-6 w-full max-w-2xl my-8">
@@ -685,7 +670,7 @@ export default function FixedAssets() {
                   <label className="block text-sm font-medium mb-1">Tipe Aset</label>
                   <select
                     value={newAsset.asset_type}
-                    onChange={e => setNewAsset({...newAsset, asset_type: e.target.value as any})}
+                    onChange={e => setNewAsset({...newAsset, asset_type: e.target.value as 'tangible' | 'intangible'})}
                     className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-accent"
                   >
                     <option value="tangible">Berwujud (Depresiasi)</option>
@@ -736,29 +721,24 @@ export default function FixedAssets() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium mb-1">Akun Beban / Amortisasi</label>
-                  <select
-                    value={newAsset.expense_account_id || ''}
-                    onChange={e => setNewAsset({...newAsset, expense_account_id: parseInt(e.target.value) || null})}
-                    className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-accent"
-                  >
-                    <option value="">Pilih Akun</option>
-                    {coaList.filter(c => c.type === 'expense').map(acc => (
-                      <option key={acc.id} value={acc.id}>{acc.code} - {acc.name}</option>
-                    ))}
-                  </select>
+                  <SearchableSelect
+                    options={expenseAccOptions}
+                    value={newAsset.expense_account_id}
+                    onChange={(v) => setNewAsset({...newAsset, expense_account_id: Number(v)})}
+                    placeholder="Pilih Akun Beban"
+                    searchPlaceholder="Cari akun beban..."
+                  />
                 </div>
                 <div>
                   <label className="block text-sm font-medium mb-1">Akun Akumulasi (Opsional)</label>
-                  <select
-                    value={newAsset.accumulated_account_id || ''}
-                    onChange={e => setNewAsset({...newAsset, accumulated_account_id: parseInt(e.target.value) || null})}
-                    className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-accent"
-                  >
-                    <option value="">-- Auto pilih --</option>
-                    {coaList.filter(c => c.type === 'asset').map(acc => (
-                      <option key={acc.id} value={acc.id}>{acc.code} - {acc.name}</option>
-                    ))}
-                  </select>
+                  <SearchableSelect
+                    options={assetAccOptions}
+                    value={newAsset.accumulated_account_id}
+                    onChange={(v) => setNewAsset({...newAsset, accumulated_account_id: Number(v)})}
+                    placeholder="-- Auto pilih --"
+                    searchPlaceholder="Cari akun akumulasi..."
+                    clearable
+                  />
                 </div>
               </div>
             </div>
@@ -780,7 +760,6 @@ export default function FixedAssets() {
         </div>
       )}
 
-      {/* Modal Riwayat */}
       {showHistoryModal && selectedAsset && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="bg-surface rounded-xl p-6 w-full max-w-2xl max-h-[80vh] overflow-auto">

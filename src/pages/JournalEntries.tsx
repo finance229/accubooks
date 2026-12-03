@@ -1,4 +1,3 @@
-import SearchableSelect from '../components/SearchableSelect';
 import { useState, useEffect, useMemo } from 'react';
 import { 
   Plus, Search, Edit2, Trash2, CheckCircle, XCircle, Eye, Send, Undo2, Upload, ListChecks,
@@ -10,7 +9,7 @@ import { useCompany } from '../contexts/CompanyContext';
 import { useAuth } from '../contexts/AuthContext';
 import { formatCurrency } from '../lib/accountingHelpers';
 import ImportJournalModal from '../components/ImportJournalModal';
-import SearchableSelect from '../components/SearchableSelect'; 
+import SearchableSelect from '../components/SearchableSelect';
 
 type JournalLine = {
   id?: number;
@@ -50,12 +49,8 @@ export default function JournalEntries() {
   const [showUnpostModal, setShowUnpostModal] = useState(false);
   const [unpostReason, setUnpostReason] = useState('');
   const [unpostTargetId, setUnpostTargetId] = useState<number | null>(null);
-  
-  // STATE UNTUK IMPORT EXCEL
   const [showImportModal, setShowImportModal] = useState(false);
   const [postingAll, setPostingAll] = useState(false);
-  
-  // 🆕 STATE UNTUK FILTER PERIODE & PAGINATION
   const [filterMonth, setFilterMonth] = useState<string>(() => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -72,13 +67,14 @@ export default function JournalEntries() {
     lines: [{ coa_id: 0, account_code: '', account_name: '', debit: 0, credit: 0 }] as JournalLine[],
   });
 
+  // 🆕 Options untuk SearchableSelect
   const coaOptions = useMemo(() =>
-  coaList.map(acc => ({
-    value: acc.id,
-    label: `${acc.code} - ${acc.name}`,
-  })),
-  [coaList]
-);
+    coaList.map(acc => ({
+      value: acc.id,
+      label: `${acc.code} - ${acc.name}`,
+    })),
+    [coaList]
+  );
 
   useEffect(() => {
     if (currentCompany?.id) {
@@ -93,13 +89,11 @@ export default function JournalEntries() {
     setLoading(true);
     
     try {
-      // 🔥 HITUNG TOTAL DULU UNTUK PAGINATION
       let countQuery = supabase
         .from('journals')
         .select('id', { count: 'exact', head: true })
         .eq('company_id', currentCompany.id);
       
-      // Filter bulan/tahun
       if (filterMonth) {
         const [year, month] = filterMonth.split('-');
         const startDate = `${year}-${month}-01`;
@@ -108,7 +102,6 @@ export default function JournalEntries() {
         countQuery = countQuery.gte('journal_date', startDate).lte('journal_date', endDate);
       }
       
-      // Filter status
       if (filterStatus !== 'all') {
         countQuery = countQuery.eq('status', filterStatus);
       }
@@ -124,7 +117,6 @@ export default function JournalEntries() {
       setTotalItems(count || 0);
       setTotalPages(Math.ceil((count || 0) / itemsPerPage));
       
-      // 🔥 AMBIL DATA DENGAN PAGINATION
       let query = supabase
         .from('journals')
         .select('*')
@@ -132,7 +124,6 @@ export default function JournalEntries() {
         .order('created_at', { ascending: false })
         .range((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage - 1);
       
-      // Filter bulan/tahun
       if (filterMonth) {
         const [year, month] = filterMonth.split('-');
         const startDate = `${year}-${month}-01`;
@@ -141,7 +132,6 @@ export default function JournalEntries() {
         query = query.gte('journal_date', startDate).lte('journal_date', endDate);
       }
       
-      // Filter status
       if (filterStatus !== 'all') {
         query = query.eq('status', filterStatus);
       }
@@ -175,7 +165,6 @@ export default function JournalEntries() {
     }
   };
 
-  // 🆕 RESET PAGE SAAT FILTER BERUBAH
   useEffect(() => {
     setCurrentPage(1);
   }, [filterMonth, filterStatus]);
@@ -200,9 +189,6 @@ export default function JournalEntries() {
     setProjects(data || []);
   };
 
-  // ============================================
-  // POST ALL DRAFTS
-  // ============================================
   const handlePostAllDrafts = async () => {
     if (!confirm('Posting semua jurnal yang berstatus DRAFT?')) return;
     
@@ -469,7 +455,6 @@ export default function JournalEntries() {
     setEditingJournal(null);
   };
 
-  // 🆕 FILTER JOURNALS (SEARCH)
   const filteredJournals = journals.filter(j => {
     const matchesSearch = j.journal_number.toLowerCase().includes(searchTerm.toLowerCase()) || 
                          j.description.toLowerCase().includes(searchTerm.toLowerCase());
@@ -486,7 +471,6 @@ export default function JournalEntries() {
     posted: 0,
   };
 
-  // Hitung statistik dari data yang ada
   journals.forEach(j => {
     if (j.status === 'draft') stats.draft++;
     else if (j.status === 'posted') stats.posted++;
@@ -502,7 +486,6 @@ export default function JournalEntries() {
           <p className="text-text-muted mt-1">Input dan kelola jurnal akuntansi dengan validasi debit/kredit</p>
         </div>
         <div className="flex gap-3">
-          {/* TOMBOL IMPORT EXCEL */}
           <button
             onClick={() => setShowImportModal(true)}
             className="flex items-center gap-2 px-4 py-2.5 bg-blue-500/10 text-blue-600 border border-blue-500/30 rounded-lg hover:bg-blue-500/20 transition-colors"
@@ -510,7 +493,6 @@ export default function JournalEntries() {
             <Upload className="w-5 h-5" />
             Import Excel
           </button>
-          {/* TOMBOL POST ALL DRAFTS */}
           <button
             onClick={handlePostAllDrafts}
             disabled={postingAll}
@@ -519,7 +501,6 @@ export default function JournalEntries() {
             <ListChecks className="w-5 h-5" />
             Post All Drafts
           </button>
-          {/* TOMBOL BUAT JURNAL */}
           <button
             onClick={() => { resetForm(); setShowAddModal(true); }}
             className="flex items-center gap-2 px-4 py-2.5 bg-accent hover:bg-accent-hover text-white rounded-lg font-medium shadow-lg shadow-accent/30"
@@ -544,7 +525,6 @@ export default function JournalEntries() {
         </div>
       </div>
 
-      {/* 🆕 FILTER PERIODE */}
       <div className="bg-surface rounded-xl border border-border p-6">
         <div className="flex flex-wrap items-end gap-4">
           <div>
@@ -673,7 +653,6 @@ export default function JournalEntries() {
           </table>
         </div>
         
-        {/* 🆕 PAGINATION */}
         {totalPages > 1 && (
           <div className="flex items-center justify-between px-6 py-4 border-t border-border">
             <p className="text-sm text-text-muted">
@@ -702,7 +681,6 @@ export default function JournalEntries() {
         )}
       </div>
 
-      {/* Modal Add/Edit Jurnal - SAMA SEPERTI SEBELUMNYA */}
       {showAddModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 overflow-auto">
           <div className="bg-surface rounded-xl p-6 w-full max-w-4xl my-8">
@@ -843,7 +821,6 @@ export default function JournalEntries() {
         </div>
       )}
 
-      {/* Modal Unpost - SAMA SEPERTI SEBELUMNYA */}
       {showUnpostModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="bg-surface rounded-xl p-6 w-full max-w-md">
@@ -880,7 +857,6 @@ export default function JournalEntries() {
         </div>
       )}
 
-      {/* Modal Detail - SAMA SEPERTI SEBELUMNYA */}
       {showDetailModal && selectedJournal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="bg-surface rounded-xl p-6 w-full max-w-2xl max-h-[80vh] overflow-auto">
@@ -968,7 +944,6 @@ export default function JournalEntries() {
         </div>
       )}
 
-      {/* MODAL IMPORT EXCEL */}
       {showImportModal && (
         <ImportJournalModal
           isOpen={showImportModal}

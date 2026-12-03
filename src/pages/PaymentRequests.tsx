@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Plus, Search, Eye, Send, CheckCircle, XCircle, Clock, AlertCircle, UserCheck, Award, Upload, X, FolderOpen, Coins, Banknote, FileText, Edit } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
@@ -17,6 +17,7 @@ import {
   generateVoucherNumber
 } from '../lib/accountingHelpers';
 import { uploadToGoogleDrive } from '../lib/googleDrive';
+import SearchableSelect from '../components/SearchableSelect';
 
 type PaymentRequest = {
   id: number;
@@ -110,6 +111,43 @@ export default function PaymentRequests() {
     total: 0,
   });
   const [budgetInfo, setBudgetInfo] = useState<{ sufficient: boolean; remaining: number; message: string } | null>(null);
+
+  // 🆕 Options
+const projectOptions = useMemo(() =>
+  projects.map(p => ({
+    value: p.id,
+    label: `${p.code} - ${p.name}`,
+    description: `Budget: ${formatCurrency(p.budget)} | Sisa: ${formatCurrency(p.budget - p.spent)}`,
+  })),
+  [projects]
+);
+
+const debitOptions = useMemo(() =>
+  coaList.filter(c => c.type === 'expense' || c.type === 'asset')
+    .map(acc => ({
+      value: acc.id,
+      label: `${acc.code} - ${acc.name}`,
+      group: acc.type === 'expense' ? 'Beban' : 'Aset',
+    })),
+  [coaList]
+);
+
+const creditOptions = useMemo(() =>
+  coaList.filter(c => c.type === 'liability')
+    .map(acc => ({
+      value: acc.id,
+      label: `${acc.code} - ${acc.name}`,
+    })),
+  [coaList]
+);
+
+const bankOptions = useMemo(() =>
+  bankAccounts.map(acc => ({
+    value: acc.id,
+    label: `${acc.code} - ${acc.name}`,
+  })),
+  [bankAccounts]
+);
 
   useEffect(() => {
     if (currentCompany?.id) {
@@ -776,16 +814,20 @@ export default function PaymentRequests() {
                 <p><strong>Jumlah:</strong> {formatCurrency(selectedRequest.amount)}</p>
                 <a href={selectedRequest.attachment_url || '#'} target="_blank" className="text-blue-600 text-sm">Lihat Bukti</a>
               </div>
-              <div>
-                <label className="block font-medium">Pilih Proyek</label>
-                <div className="flex gap-2">
-                  <select value={verifyData.projectId} onChange={e => handleProjectChange(parseInt(e.target.value))} className="flex-1 px-4 py-2 border rounded-lg">
-                    <option value={0}>-- Tidak Ada Proyek --</option>
-                    {projects.map(p => (<option key={p.id} value={p.id}>{p.code} - {p.name} (Budget: {formatCurrency(p.budget)}, Sisa: {formatCurrency(p.budget - p.spent)})</option>))}
-                  </select>
-                  <button type="button" onClick={() => setShowNewProjectModal(true)} className="px-4 py-2 text-accent border border-accent rounded-lg hover:bg-accent/5">+ Baru</button>
-                </div>
-              </div>
+<div>
+  <label className="block font-medium">Pilih Proyek</label>
+  <div className="flex gap-2">
+    <SearchableSelect
+      options={projectOptions}
+      value={verifyData.projectId || null}
+      onChange={(v) => handleProjectChange(Number(v))}
+      placeholder="-- Tidak Ada Proyek --"
+      searchPlaceholder="Cari proyek..."
+      className="flex-1"
+    />
+    <button type="button" onClick={() => setShowNewProjectModal(true)} className="px-4 py-2 text-accent border border-accent rounded-lg hover:bg-accent/5">+ Baru</button>
+  </div>
+</div>
               <div>
                 <label className="block font-medium">Preview Voucher</label>
                 <div className="flex items-center gap-2">
@@ -794,27 +836,36 @@ export default function PaymentRequests() {
                 <p className="text-xs text-text-muted mt-1">Voucher akan digenerate otomatis saat verifikasi</p>
               </div>
               <div>
-                <label className="block font-medium">Akun Debit (Beban/Aset)</label>
-                <select value={verifyData.debitAccountId} onChange={e => setVerifyData({...verifyData, debitAccountId: parseInt(e.target.value)})} className="w-full px-4 py-2 border rounded-lg">
-                  <option value={0}>-- Pilih Akun --</option>
-                  {coaList.filter(c => c.type === 'expense' || c.type === 'asset').map(acc => (<option key={acc.id} value={acc.id}>{acc.code} - {acc.name}</option>))}
-                </select>
-              </div>
+  <label className="block font-medium">Akun Debit (Beban/Aset)</label>
+  <SearchableSelect
+    options={debitOptions}
+    value={verifyData.debitAccountId || null}
+    onChange={(v) => setVerifyData({...verifyData, debitAccountId: Number(v)})}
+    placeholder="-- Pilih Akun --"
+    searchPlaceholder="Cari akun beban/aset..."
+  />
+</div>
               <div>
-                <label className="block font-medium">Akun Kredit (Hutang)</label>
-                <select value={verifyData.creditAccountId} onChange={e => setVerifyData({...verifyData, creditAccountId: parseInt(e.target.value)})} className="w-full px-4 py-2 border rounded-lg">
-                  <option value={0}>-- Pilih Akun --</option>
-                  {coaList.filter(c => c.type === 'liability').map(acc => (<option key={acc.id} value={acc.id}>{acc.code} - {acc.name}</option>))}
-                </select>
-              </div>
-              <div>
-                <label className="block font-medium">Akun Pembayaran (Bank/Kas) *</label>
-                <select value={verifyData.paymentAccountId} onChange={e => setVerifyData({...verifyData, paymentAccountId: parseInt(e.target.value)})} className="w-full px-4 py-2 border rounded-lg">
-                  <option value={0}>-- Pilih Akun --</option>
-                  {bankAccounts.map(acc => (<option key={acc.id} value={acc.id}>{acc.code} - {acc.name}</option>))}
-                </select>
-                <p className="text-xs text-text-muted mt-1">Akun ini akan digunakan saat pembayaran nanti (Debit Utang, Kredit Bank/Kas)</p>
-              </div>
+  <label className="block font-medium">Akun Kredit (Hutang)</label>
+  <SearchableSelect
+    options={creditOptions}
+    value={verifyData.creditAccountId || null}
+    onChange={(v) => setVerifyData({...verifyData, creditAccountId: Number(v)})}
+    placeholder="-- Pilih Akun --"
+    searchPlaceholder="Cari akun kewajiban..."
+  />
+</div>
+             <div>
+  <label className="block font-medium">Akun Pembayaran (Bank/Kas) *</label>
+  <SearchableSelect
+    options={bankOptions}
+    value={verifyData.paymentAccountId || null}
+    onChange={(v) => setVerifyData({...verifyData, paymentAccountId: Number(v)})}
+    placeholder="-- Pilih Bank/Kas --"
+    searchPlaceholder="Cari bank/kas..."
+  />
+  <p className="text-xs text-text-muted mt-1">Akun ini akan digunakan saat pembayaran nanti (Debit Utang, Kredit Bank/Kas)</p>
+</div>
               <div className="grid grid-cols-3 gap-4">
                 <div><label>PPN (Rp)</label><input type="number" value={verifyData.ppn} onChange={e => setVerifyData({...verifyData, ppn: parseInt(e.target.value) || 0, total: selectedRequest.amount + (parseInt(e.target.value) || 0) - verifyData.pph})} className="w-full px-4 py-2 border rounded-lg" /></div>
                 <div><label>PPh 23 (Rp)</label><input type="number" value={verifyData.pph} onChange={e => setVerifyData({...verifyData, pph: parseInt(e.target.value) || 0, total: selectedRequest.amount + verifyData.ppn - (parseInt(e.target.value) || 0)})} className="w-full px-4 py-2 border rounded-lg" /></div>

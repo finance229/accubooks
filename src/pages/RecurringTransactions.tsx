@@ -1,10 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Plus, Search, Eye, Send, DollarSign, Clock, CheckCircle, Download, X, Trash2, User, FolderOpen, Edit, RefreshCw, Calendar, Repeat } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { supabase } from '../lib/supabase';
 import { useCompany } from '../contexts/CompanyContext';
 import { useAuth } from '../contexts/AuthContext';
 import { formatCurrency, createGeneralJournal } from '../lib/accountingHelpers';
+import SearchableSelect from '../components/SearchableSelect';
 
 type Coa = { id: number; code: string; name: string; type: string };
 type RecurringLine = {
@@ -57,6 +58,15 @@ export default function RecurringTransactions() {
     { account_id: 0, account_code: '', account_name: '', debit: 0, credit: 0, notes: '' }
   ]);
 
+// 🆕 Options
+const coaOptions = useMemo(() =>
+  coaList.map(acc => ({
+    value: acc.id,
+    label: `${acc.code} - ${acc.name}`,
+  })),
+  [coaList]
+);
+  
   useEffect(() => {
     if (currentCompany?.id) {
       fetchRecurrings();
@@ -535,8 +545,15 @@ export default function RecurringTransactions() {
                     <tbody>
                       {lines.map((line, idx) => (
                         <tr key={idx}>
-                          <td className="px-2 py-2"><select value={line.account_id || ''} onChange={e => updateLine(idx, 'account_id', parseInt(e.target.value))} className="w-full px-2 py-1 border rounded text-sm"><option value="">Pilih Akun</option>{coaList.map(acc => (<option key={acc.id} value={acc.id}>{acc.code} - {acc.name}</option>))}</select></td>
-                          <td className="px-2 py-2"><input type="number" value={line.debit || ''} onChange={e => updateLine(idx, 'debit', parseInt(e.target.value) || 0)} className="w-full px-2 py-1 border rounded text-right" /></td>
+<td className="px-2 py-2">
+  <SearchableSelect
+    options={coaOptions}
+    value={line.account_id || null}
+    onChange={(v) => updateLine(idx, 'account_id', Number(v))}
+    placeholder="Pilih Akun"
+    searchPlaceholder="Cari akun..."
+  />
+</td>                          <td className="px-2 py-2"><input type="number" value={line.debit || ''} onChange={e => updateLine(idx, 'debit', parseInt(e.target.value) || 0)} className="w-full px-2 py-1 border rounded text-right" /></td>
                           <td className="px-2 py-2"><input type="number" value={line.credit || ''} onChange={e => updateLine(idx, 'credit', parseInt(e.target.value) || 0)} className="w-full px-2 py-1 border rounded text-right" /></td>
                           <td className="px-2 py-2"><input type="text" placeholder="Catatan" value={line.notes} onChange={e => updateLine(idx, 'notes', e.target.value)} className="w-full px-2 py-1 border rounded text-sm" /></td>
                           <td className="px-2 py-2"><button onClick={() => removeLine(idx)}><Trash2 className="w-4 h-4 text-danger" /></button></td>

@@ -564,24 +564,73 @@ export default function Invoices() {
     setEditingInvoiceId(null);
   };
 
-  const handleVerifyInvoice = async (invoice: Invoice) => {
+    const handleVerifyInvoice = async (invoice: Invoice) => {
     try {
       const receivableAcc = await getDefaultAccount(currentCompany!.id, 'receivable');
       const revenueAcc = await getDefaultAccount(currentCompany!.id, 'revenue');
       const ppnOutAcc = await getDefaultAccount(currentCompany!.id, 'ppn_out');
       
+      // 🔥 VALIDASI 1: akun wajib harus ada
       if (!receivableAcc || !revenueAcc) {
-        alert('Akun tidak ditemukan. Cek COA untuk company ' + currentCompany?.name);
+        alert(
+          `❌ Akun tidak ditemukan!\n\n` +
+          `Piutang Usaha (1111): ${receivableAcc ? '✅' : '❌'}\n` +
+          `Pendapatan (4101): ${revenueAcc ? '✅' : '❌'}\n\n` +
+          `Periksa Chart of Accounts company "${currentCompany?.name}".`
+        );
         return;
       }
 
-      const entries = [
+      // 🔥 VALIDASI 2: PPN Keluaran harus ada jika invoice punya PPN
+      if (invoice.ppn > 0 && !ppnOutAcc) {
+        alert(
+          `❌ Akun PPN Keluaran tidak ditemukan!\n\n` +
+          `Invoice: ${invoice.invoice_number}\n` +
+          `PPN: ${formatCurrency(invoice.ppn)}\n\n` +
+          `Periksa Chart of Accounts — akun "Utang PPN Keluaran" (kode 2111) harus ada dan aktif.\n\n` +
+          `Verifikasi dibatalkan.`
+        );
+        return;
+      }
+
+      const entries: Array<{
+        account_id: number;
+        account_code: string;
+        account_name: string;
+        debit: number;
+        credit: number;
+      }> = [
         { account_id: receivableAcc.id, account_code: receivableAcc.code, account_name: receivableAcc.name, debit: invoice.total, credit: 0 },
         { account_id: revenueAcc.id, account_code: revenueAcc.code, account_name: revenueAcc.name, debit: 0, credit: invoice.subtotal },
       ];
       
       if (invoice.ppn > 0 && ppnOutAcc) {
-        entries.push({ account_id: ppnOutAcc.id, account_code: ppnOutAcc.code, account_name: ppnOutAcc.name, debit: 0, credit: invoice.ppn });
+        entries.push({ 
+          account_id: ppnOutAcc.id, 
+          account_code: ppnOutAcc.code, 
+          account_name: ppnOutAcc.name, 
+          debit: 0, 
+          credit: invoice.ppn 
+        });
+      }
+
+      // 🔥 VALIDASI 3: balance check
+      const totalDebit = entries.reduce((s, e) => s + e.debit, 0);
+      const totalCredit = entries.reduce((s, e) => s + e.credit, 0);
+
+      if (Math.abs(totalDebit - totalCredit) > 1) {
+        alert(
+          `❌ Jurnal tidak balance!\n\n` +
+          `Invoice: ${invoice.invoice_number}\n` +
+          `Debit:  ${formatCurrency(totalDebit)}\n` +
+          `Kredit: ${formatCurrency(totalCredit)}\n` +
+          `Selisih: ${formatCurrency(Math.abs(totalDebit - totalCredit))}\n\n` +
+          `Kemungkinan akun COA belum lengkap. Periksa:\n` +
+          `- Piutang Usaha (1111)\n` +
+          `- Pendapatan (4101)\n` +
+          `- PPN Keluaran (2111)`
+        );
+        return;
       }
 
       const journalId = await createGeneralJournal(
@@ -596,7 +645,7 @@ export default function Invoices() {
       );
 
       if (!journalId) {
-        alert('Gagal membuat jurnal');
+        alert('❌ Gagal membuat jurnal. Cek console untuk detail.');
         return;
       }
 
@@ -607,11 +656,11 @@ export default function Invoices() {
 
       if (error) throw error;
 
-      alert('Invoice berhasil diverifikasi');
+      alert('✅ Invoice berhasil diverifikasi');
       fetchInvoices();
     } catch (error) {
       console.error('Error:', error);
-      alert('Gagal verifikasi');
+      alert('❌ Gagal verifikasi: ' + (error instanceof Error ? error.message : 'Unknown error'));
     }
   };
 

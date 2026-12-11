@@ -105,37 +105,55 @@ export const updateProjectSpent = async (projectId: number, amount: number) => {
 };
 
 // ============================================
-// GET DEFAULT ACCOUNT (FIXED)
+// GET DEFAULT ACCOUNT — UPDATED UNTUK COA ACCUBOOKS
 // ============================================
 export const getDefaultAccount = async (companyId: number, type: string) => {
   const suffix = getCompanySuffix(companyId);
   
-  // Mapping khusus (tetap dipertahankan)
+  // Mapping disesuaikan dengan COA aktual AccuBooks
   const mapping: Record<string, string> = {
-    receivable: '1111',
-    ppn_in: '1131',
-    cash: '1101',
+    // === ASET ===
+    receivable: '1111',        // Piutang Usaha
+    ppn_in: '1131',           // PPN Masukan
+    pph23_prepaid: '1132',    // PPh 23 Dibayar Dimuka
+    cash: '1101',             // Kas
+    
+    // === BANK ===
     bank_mandiri: '1102-01',
     bank_bca: '1102-02',
     bank_bri: '1102-03',
     bank_bsi: '1102-04',
     bank_bni: '1102-05',
-    payable: '2101',
-    ppn_out: '2103-01',
-    pph21: '2103-02',
-    pph23: '2103-03',
-    pph25: '2103-04',
-    capital: '3101',
-    retained_earnings: '3102',
-    revenue: '4101',
-    revenue_other: '4102',
-    expense_salary: '5101',
-    expense_rent: '5111',
-    expense_electricity: '5112',
-    expense_depreciation: '5152',
+    bank_other: '1102-07',
+    
+    // === LIABILITAS ===
+    payable: '2102',          // ✅ FIX: Utang Usaha (bukan 2101 = Utang Bank)
+    ppn_out: '2111',          // ✅ FIX: Utang PPN Keluaran
+    pph21: '2112',            // ✅ FIX: Utang PPh 21
+    pph23: '2113',            // ✅ FIX: Utang PPh 23
+    pph25: '2114',            // ✅ FIX: Utang PPh 25
+    
+    // === EKUITAS ===
+    capital: '3101',          // Modal Disetor
+    retained_earnings: '3102',// Laba Ditahan
+    
+    // === PENDAPATAN ===
+    revenue: '4101',          // Pendapatan Jasa Event
+    revenue_other: '4102',    // Pendapatan Lain-lain
+    revenue_interest: '4103', // Pendapatan Bunga Bank
+    
+    // === BEBAN ===
+    expense_salary: '5100',      // Beban Gaji Pokok (baru)
+    expense_thr: '5101',         // Beban THR
+    expense_pph21: '5104',       // Beban Tunjangan PPh 21
+    expense_rent: '5105',        // ✅ FIX: Beban Sewa
+    expense_electricity: '5106', // ✅ FIX: Beban Listrik
+    expense_fuel: '5111',        // Beban BBM
+    expense_toll: '5112',        // Beban Tol & Parkir
+    expense_depreciation: '5118',// ✅ FIX: Beban Penyusutan
   };
 
-  // 1. Coba cari berdasarkan kode spesifik (jika type ada di mapping)
+  // 1. Coba cari berdasarkan kode spesifik
   if (mapping[type]) {
     const baseCode = mapping[type];
     const { data, error } = await supabase
@@ -144,44 +162,102 @@ export const getDefaultAccount = async (companyId: number, type: string) => {
       .eq('company_id', companyId)
       .eq('code', baseCode)
       .eq('suffix', suffix)
+      .eq('is_active', true)
       .maybeSingle();
 
     if (!error && data) {
       return data;
     }
+
+    // 🔥 FALLBACK 1: coba tanpa filter is_active (untuk akun lama)
+    const { data: fallbackInactive } = await supabase
+      .from('coa')
+      .select('id, code, name, type')
+      .eq('company_id', companyId)
+      .eq('code', baseCode)
+      .eq('suffix', suffix)
+      .maybeSingle();
+
+    if (fallbackInactive) {
+      console.warn(`⚠️ Akun "${type}" (${baseCode}) ditemukan tapi tidak aktif. Menggunakan: ${fallbackInactive.code} - ${fallbackInactive.name}`);
+      return fallbackInactive;
+    }
+
+    // 🔥 FALLBACK 2: coba tanpa suffix
+    const { data: fallbackNoSuffix } = await supabase
+      .from('coa')
+      .select('id, code, name, type')
+      .eq('company_id', companyId)
+      .eq('code', baseCode)
+      .maybeSingle();
+
+    if (fallbackNoSuffix) {
+      console.warn(`⚠️ Akun "${type}" (${baseCode}) ditemukan tanpa suffix ${suffix}. Menggunakan: ${fallbackNoSuffix.code} - ${fallbackNoSuffix.name}`);
+      return fallbackNoSuffix;
+    }
   }
 
-  // 2. Fallback: cari berdasarkan tipe umum (expense, liability, asset)
-  const { data, error } = await supabase
-    .from('coa')
-    .select('id, code, name, type')
-    .eq('company_id', companyId)
-    .eq('type', type)
-    .eq('suffix', suffix)
-    .eq('is_active', true)
-    .order('code')
-    .limit(1);
+  // 2. Fallback: cari berdasarkan tipe COA
+  const coaTypeMap: Record<string, string> = {
+    receivable: 'asset',
+    ppn_in: 'asset',
+    pph23_prepaid: 'asset',
+    cash: 'asset',
+    bank_mandiri: 'asset',
+    bank_bca: 'asset',
+    bank_bri: 'asset',
+    bank_bsi: 'asset',
+    bank_bni: 'asset',
+    payable: 'liability',
+    ppn_out: 'liability',
+    pph21: 'liability',
+    pph23: 'liability',
+    pph25: 'liability',
+    capital: 'equity',
+    retained_earnings: 'equity',
+    revenue: 'revenue',
+    revenue_other: 'revenue',
+    revenue_interest: 'revenue',
+    expense_salary: 'expense',
+    expense_rent: 'expense',
+    expense_electricity: 'expense',
+    expense_depreciation: 'expense',
+  };
 
-  if (!error && data && data.length > 0) {
-    return data[0];
+  const targetType = coaTypeMap[type];
+  if (targetType) {
+    let nameFilter = '';
+    if (type === 'ppn_out') nameFilter = 'ppn keluaran';
+    else if (type === 'ppn_in') nameFilter = 'ppn masukan';
+    else if (type === 'payable') nameFilter = 'utang usaha';
+    else if (type === 'receivable') nameFilter = 'piutang usaha';
+
+    let query = supabase
+      .from('coa')
+      .select('id, code, name, type')
+      .eq('company_id', companyId)
+      .eq('type', targetType)
+      .eq('suffix', suffix)
+      .eq('is_active', true);
+
+    if (nameFilter) {
+      query = query.ilike('name', `%${nameFilter}%`);
+    }
+
+    const { data } = await query.order('code').limit(1);
+
+    if (data && data.length > 0) {
+      console.warn(`⚠️ Akun "${type}" tidak ditemukan dengan kode ${mapping[type]}. Menggunakan fallback: ${data[0].code} - ${data[0].name}`);
+      return data[0];
+    }
   }
 
-  // 3. Terakhir: ambil akun pertama dengan tipe tersebut (tanpa suffix)
-  const { data: fallbackData, error: fallbackError } = await supabase
-    .from('coa')
-    .select('id, code, name, type')
-    .eq('company_id', companyId)
-    .eq('type', type)
-    .eq('is_active', true)
-    .order('code')
-    .limit(1);
-
-  if (!fallbackError && fallbackData && fallbackData.length > 0) {
-    console.warn(`⚠️ Akun ${type} tanpa suffix ditemukan, menggunakan ${fallbackData[0].code} - ${fallbackData[0].name}`);
-    return fallbackData[0];
-  }
-
-  console.error(`❌ Akun dengan tipe "${type}" tidak ditemukan untuk company ${companyId}`);
+  console.error(
+    `❌ Akun dengan tipe "${type}" tidak ditemukan untuk company ${companyId}.\n` +
+    `Kode yang dicari: ${mapping[type] || '-'}\n` +
+    `Suffix: ${suffix}\n\n` +
+    `Silakan tambahkan akun di Chart of Accounts.`
+  );
   return null;
 };
 
@@ -192,7 +268,6 @@ export const getBankAccounts = async (companyId: number) => {
   try {
     const suffix = getCompanySuffix(companyId);
     
-    // 🔥 Ambil SEMUA akun dengan tipe 'asset' (bank, kas, dll)
     const { data, error } = await supabase
       .from('coa')
       .select('id, code, name, account_number')
@@ -207,17 +282,13 @@ export const getBankAccounts = async (companyId: number) => {
       return [];
     }
     
-    // 🔥 Filter tambahan: ambil yang namanya mengandung 'bank' atau 'kas'
-    // Tapi jika tidak ada, tampilkan semua aset
     let bankAccounts = data || [];
     
-    // Coba filter dulu yang mengandung bank/kas
     const filtered = bankAccounts.filter(acc => 
       acc.name.toLowerCase().includes('bank') || 
       acc.name.toLowerCase().includes('kas')
     );
     
-    // Kalau ada hasil filter, pakai itu. Kalau tidak, pakai semua aset.
     return filtered.length > 0 ? filtered : bankAccounts;
   } catch (err) {
     console.error('Error getBankAccounts:', err);
@@ -408,7 +479,7 @@ export const createGeneralJournal = async (
     const totalDebit = entries.reduce((sum, e) => sum + e.debit, 0);
     const totalCredit = entries.reduce((sum, e) => sum + e.credit, 0);
     
-    if (totalDebit !== totalCredit) {
+    if (Math.abs(totalDebit - totalCredit) > 1) {
       throw new Error(`Total Debit (${totalDebit}) != Total Kredit (${totalCredit})`);
     }
 
@@ -685,7 +756,7 @@ export const createProjectIfNotExist = async (
 };
 
 // ============================================
-// CREATE PAYROLL JOURNAL (UPDATED)
+// CREATE PAYROLL JOURNAL
 // ============================================
 export const createPayrollJournal = async (
   companyId: number,
@@ -694,14 +765,14 @@ export const createPayrollJournal = async (
 ): Promise<number | null> => {
   try {
     const coaMap: Record<string, string> = {
-      beban_gaji_pokok: '5101',
-      beban_tunjangan: '5102',
+      beban_gaji_pokok: '5100',
+      beban_tunjangan: '5101',
       beban_bpjs_kes: '5103',
       beban_bpjs_tk: '5104',
-      beban_tunjangan_pph21: '5106',
+      beban_tunjangan_pph21: '5104',
       utang_bpjs_kes: '2102',
       utang_bpjs_tk: '2103',
-      utang_pph21: '2103-01',
+      utang_pph21: '2112',
       kas: '1102-01',
     };
 
